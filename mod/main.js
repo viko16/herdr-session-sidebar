@@ -245,7 +245,8 @@ export default class SessionSidebar extends View {
     const heading = label => div().text_size(11).font_semibold().text_color(t.muted).child(label);
     const entries = Object.entries(groups).filter(([label, rows]) => rows.length || label === "Settled");
     return area
-      .child(v_flex().id("session-controls").flex_none().max_h(170).overflow_y_scrollbar().mode("hover").px(9).gap(6).pb(7)
+      .child(v_flex().id("session-controls").flex_none().px(9).gap(6).pb(7)
+        .when(filteredSpaces.length > 8 || machines().length > 5, el => el.max_h(170).overflow_y_scrollbar().mode("hover"))
         .child(h_flex().justify_between().items_center().child(heading("Workspaces"))
           .child(h_flex().gap(4)
             .child(chip("refresh-git", "↻", false, t, refresh, "Refresh Git status"))
