@@ -1,6 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, groupedSessions, machineFilters, parseGitStatus, probeAll } from "../mod/model.js";
+import { sessions, groupedSessions, machineFilters, parseGitStatus, probeAll } from "../mods/session-sidebar/model.js";
 
 const now = new Date(2026, 11, 8, 16).getTime();
 const ts = (day, hour = 9) => new Date(2026, 11, day, hour).getTime();
@@ -105,4 +109,29 @@ test("after restart, an old remembered idle tab does not jump into Today", () =>
   const rows = sessions(restored, [], new Map([["idle", ts(5)]]), now);
   assert.deepEqual(list(groups(rows), "Today"), []);
   assert.deepEqual(list(groups(rows), "Older"), ["idle"]);
+});
+
+test("real Git porcelain reports local dirty and ahead/behind counts", t => {
+  const dir = mkdtempSync(join(tmpdir(), "session-sidebar-git-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  Object.assign(env, { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull });
+  const git = (...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  writeFileSync(join(dir, "tracked"), "base\n");
+  git("add", "tracked");
+  git("commit", "-qm", "base");
+  git("branch", "upstream");
+  git("branch", "--set-upstream-to=upstream");
+  git("switch", "-q", "upstream");
+  git("commit", "--allow-empty", "-qm", "upstream");
+  git("switch", "-q", "main");
+  git("commit", "--allow-empty", "-qm", "local");
+  writeFileSync(join(dir, "tracked"), "changed\n");
+  writeFileSync(join(dir, "untracked"), "extra\n");
+  const output = git("--no-optional-locks", "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--untracked-files=normal");
+  assert.deepEqual(parseGitStatus(output), { dirty: 2, ahead: 1, behind: 1 });
 });

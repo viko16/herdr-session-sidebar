@@ -3,3 +3,6 @@ node_modules/
 mod/gpui-kit.d.ts
 mod/jsconfig.json
 mod/herdr.d.ts
+mods/session-sidebar/gpui-kit.d.ts
+mods/session-sidebar/jsconfig.json
+mods/session-sidebar/herdr.d.ts
