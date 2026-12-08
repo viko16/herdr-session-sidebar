@@ -28,6 +28,17 @@ The installer creates a separate **Session Sidebar** layout from your installed
 `main.json`. It does not switch layouts or change your normal settings. Pass
 `HERDR_APP_HOME` to target a different Herdr profile.
 
+The same command installs **sidebar-charcoal**, an optional dark theme. To use it
+in the active layout, choose it in Settings → Look or run:
+
+```sh
+herdr-app do app.theme --name sidebar-charcoal
+```
+
+Reinstalling or removing the sidebar preserves an existing theme of the same
+name and any local edits to the installed palette. Removal also cleans up an
+unmodified theme installed by this package.
+
 Switch back and remove the layout and mod with:
 
 ```sh

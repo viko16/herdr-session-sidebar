@@ -8,6 +8,11 @@ const home = resolve(process.env.HERDR_APP_HOME ?? join(homedir(), ".config", "h
 const layout = join(home, "layouts", `${name}.json`);
 const mod = join(home, "mods", name);
 const source = fileURLToPath(new URL("../mod/", import.meta.url));
+const themeFile = "sidebar-charcoal.json";
+const themeDir = join(home, "themes");
+const themePath = join(themeDir, themeFile);
+// Keep the installed palette to distinguish our copy from a user's theme or edits.
+const themeReceipt = join(mod, ".session-sidebar-theme");
 const marker = "herdr-session-sidebar\n";
 const options = process.argv.slice(2);
 
@@ -39,6 +44,21 @@ async function installedMod() {
   return true;
 }
 
+async function installTheme() {
+  const palette = await readFile(new URL(`../themes/${themeFile}`, import.meta.url), "utf8");
+  const previous = await read(themeReceipt);
+  const current = await read(themePath);
+  if (current === null) {
+    await mkdir(themeDir, { recursive: true });
+    await writeFile(themePath, palette, { flag: "wx" });
+  } else if (previous !== null && current === previous && current !== palette) {
+    await atomic(themePath, palette);
+  } else {
+    return;
+  }
+  await atomic(themeReceipt, palette);
+}
+
 async function main() {
   const remove = options.length === 1 && options[0] === "--remove";
   if (options.length && !remove) throw new Error("Usage: node scripts/install.mjs [--remove]");
@@ -49,6 +69,11 @@ async function main() {
       await rm(join(mod, file), { force: true });
     }
     if (hasMod) {
+      const previous = await read(themeReceipt);
+      if (previous !== null) {
+        if (await read(themePath) === previous) await rm(themePath, { force: true });
+        await rm(themeReceipt);
+      }
       const left = await readdir(mod);
       if (left.length === 1 && left[0] === ".session-sidebar-owned") {
         await rm(join(mod, ".session-sidebar-owned"));
@@ -69,6 +94,7 @@ async function main() {
   }
   for (const [file, contents] of files) await atomic(join(mod, file), contents);
   if (!hasLayout) await atomic(layout, data);
+  await installTheme();
   console.log('Installed Session Sidebar. To try it: herdr-app do layout.switch \'{"name":"session-sidebar"}\'');
 }
 

@@ -21,11 +21,13 @@ test("install and removal preserve the stock layout, and reinstall keeps local l
   for (const path of ["layouts", "mods"]) mkdirSync(join(dir, path));
   const stock = join(dir, "layouts/main.json");
   const layout = join(dir, "layouts/session-sidebar.json");
+  const theme = join(dir, "themes/sidebar-charcoal.json");
   writeFileSync(stock, original);
   const install = (...args) => spawnSync(process.execPath, [script, ...args], {
     env: { ...process.env, HERDR_APP_HOME: dir }, encoding: "utf8",
   });
   assert.equal(install().status, 0);
+  assert.deepEqual(readFileSync(theme), readFileSync(new URL("../themes/sidebar-charcoal.json", import.meta.url)));
   assert.equal(readFileSync(stock, "utf8"), original);
   assert.equal(JSON.parse(readFileSync(layout)).children[0].children[0].content.mod, "session-sidebar");
   const changed = JSON.parse(readFileSync(layout));
@@ -37,8 +39,31 @@ test("install and removal preserve the stock layout, and reinstall keeps local l
   writeFileSync(extension, "// User-owned sample file");
   assert.equal(install("--remove").status, 0);
   assert.equal(existsSync(layout), false);
+  assert.equal(existsSync(theme), false);
   assert.equal(existsSync(extension), true);
   assert.equal(readFileSync(stock, "utf8"), original);
+});
+
+test("reinstall and removal preserve pre-existing and user-edited themes", t => {
+  for (const preExisting of [true, false]) {
+    const dir = fixture(t);
+    for (const path of ["layouts", "mods", "themes"]) mkdirSync(join(dir, path));
+    writeFileSync(join(dir, "layouts/main.json"), original);
+    const theme = join(dir, "themes/sidebar-charcoal.json");
+    const local = preExisting
+      ? readFileSync(new URL("../themes/sidebar-charcoal.json", import.meta.url), "utf8")
+      : JSON.stringify({ background: "#101018" });
+    const install = (...args) => execFileSync(process.execPath, [script, ...args], {
+      env: { ...process.env, HERDR_APP_HOME: dir },
+    });
+    if (preExisting) writeFileSync(theme, local);
+    install();
+    if (!preExisting) writeFileSync(theme, local);
+    install();
+    assert.equal(readFileSync(theme, "utf8"), local);
+    install("--remove");
+    assert.equal(readFileSync(theme, "utf8"), local);
+  }
 });
 
 test("installer refuses to replace another mod with the same folder name", t => {
