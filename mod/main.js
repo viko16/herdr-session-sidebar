@@ -240,7 +240,7 @@ export default class SessionSidebar extends View {
         .child(agentAbbreviations[program.key] ?? Array.from(program.name)[0].toUpperCase())
       : glyph("terminal", 14).text_color(t.dim);
     const mark = statusMark(status, t);
-    return h_flex().id(`session-${tab.id}`).flex_none().h(narrow ? 25 : 26).px(narrow ? 3 : 6).gap(7)
+    return h_flex().id(`session-${tab.id}`).flex_none().h(narrow ? 25 : 32).px(narrow ? 3 : 6).gap(7)
       .items_center().rounded(6).cursor_pointer()
       .when(narrow, el => el.relative().justify_center())
       .when(picked, el => el.bg(t.selected))
@@ -249,7 +249,7 @@ export default class SessionSidebar extends View {
       .on_click((_event, cx) => this.select(row, cx))
       .child(avatar)
       .when(!narrow, el => el.child(div().flex_1().min_w(0).truncate().text_size(11.5)
-        .text_color(t.foreground).when(picked, title => title.font_medium()).child(title)))
+        .text_color(picked ? t.foreground : t.muted).when(picked, title => title.font_medium()).child(title)))
       .when(narrow && Boolean(mark), el => el.child(div().absolute().top(3).right(4).child(mark)))
       .when(!narrow, el => el.child(h_flex().w(12).flex_none().items_center().justify_center()
         .when(Boolean(mark), slot => slot.child(mark))))
