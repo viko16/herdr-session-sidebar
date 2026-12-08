@@ -1,5 +1,5 @@
 {
-  "background": "#222126",
+  "background": "#27262B",
   "foreground": "#CECDD2",
   "selection": "#45454D",
   "cursor": "#DEE0E4",
@@ -10,8 +10,8 @@
     "#AEC5DA", "#CBB6D4", "#ACCDCE", "#EBEAED"
   ],
   "colors": {
-    "canvas": "#222126",
-    "chrome": "#222126",
+    "canvas": "#27262B",
+    "chrome": "#27262B",
     "surface": "#2A292E",
     "popover": "#2A292E",
     "raised": "#36353A",

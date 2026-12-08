@@ -8,6 +8,7 @@ export function adaptLayout(original) {
     throw new Error("This Herdr main layout has no sidebar-lists block; leaving your layouts untouched.");
   }
   result.name = "Session Sidebar";
+  result.divider ??= { width: 1, color: "border" };
   sidebar.children[position] = {
     id: "sidebar-lists",
     type: "block",

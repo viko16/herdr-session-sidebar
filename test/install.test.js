@@ -146,10 +146,12 @@ test("real Git porcelain reports local dirty and ahead/behind counts", t => {
   assert.deepEqual(parseGitStatus(output), { dirty: 2, ahead: 1, behind: 1 });
 });
 
-test("layout changes only the built-in list slot and never edits the source", () => {
+test("layout separates the sidebar and replaces its list without editing the source", () => {
   const input = { name: "Herdr", children: [{ id: "sidebar", children: [{ id: "top" }, { id: "sidebar-lists" }, { id: "footer" }] }, { id: "work" }] };
   const result = adaptLayout(input);
   assert.equal(input.name, "Herdr");
+  assert.equal(input.divider, undefined);
+  assert.deepEqual(result.divider, { width: 1, color: "border" });
   assert.equal(result.children[0].children[1].content.mod, "session-sidebar");
   assert.deepEqual(result.children[0].children[0], input.children[0].children[0]);
   assert.deepEqual(result.children[1], input.children[1]);
