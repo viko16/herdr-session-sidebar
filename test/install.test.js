@@ -39,7 +39,8 @@ test("install and removal preserve the stock layout, and reinstall keeps local l
   writeFileSync(extension, "// User-owned sample file");
   assert.equal(install("--remove").status, 0);
   assert.equal(existsSync(layout), false);
-  assert.equal(existsSync(theme), false);
+  assert.deepEqual(readFileSync(theme), readFileSync(new URL("../themes/sidebar-charcoal.json", import.meta.url)));
+  assert.equal(existsSync(join(dir, "mods/session-sidebar/.session-sidebar-theme")), false);
   assert.equal(existsSync(extension), true);
   assert.equal(readFileSync(stock, "utf8"), original);
 });

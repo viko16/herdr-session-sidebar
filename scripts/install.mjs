@@ -69,11 +69,8 @@ async function main() {
       await rm(join(mod, file), { force: true });
     }
     if (hasMod) {
-      const previous = await read(themeReceipt);
-      if (previous !== null) {
-        if (await read(themePath) === previous) await rm(themePath, { force: true });
-        await rm(themeReceipt);
-      }
+      // The theme is profile-wide and may still be used by another layout.
+      await rm(themeReceipt, { force: true });
       const left = await readdir(mod);
       if (left.length === 1 && left[0] === ".session-sidebar-owned") {
         await rm(join(mod, ".session-sidebar-owned"));
@@ -81,7 +78,7 @@ async function main() {
       }
     }
     if (hasLayout) await rm(layout);
-    console.log("Session Sidebar removed. Other layouts and app settings were left alone.");
+    console.log("Session Sidebar removed. Themes, other layouts, and app settings were left alone.");
     return;
   }
   const input = await read(join(home, "layouts", "main.json"));
