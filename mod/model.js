@@ -1,5 +1,12 @@
 const priority = { blocked: 4, working: 3, done: 2, idle: 1 };
 
+export function machineFilters(spaces, machines, selected) {
+  const available = new Map([[null, "ready"]]);
+  for (const machine of machines) available.set(machine.name, machine.layout);
+  for (const space of spaces) if (!available.has(space.machine)) available.set(space.machine, "ready");
+  return { available, selected: available.has(selected) ? selected : undefined };
+}
+
 export function sessions(spaces, agents, remembered, now) {
   const byTab = new Map();
   for (const agent of agents) {
@@ -15,40 +22,36 @@ export function sessions(spaces, agents, remembered, now) {
     // After restart Herdr can omit this timestamp until the next observable change.
     const valid = [tab.changed_at, previous].filter(n => Number.isFinite(n) && n > 0 && n <= now);
     const at = valid.length ? Math.max(...valid) : now;
-    const title = tab.named ? tab.name : agent?.pane_name || agent?.title || agent?.program?.name || `Tab ${tab.index}`;
+    const title = tab.named ? tab.name
+      : agent ? agent.pane_name || agent.title || agent.program?.name || `Tab ${tab.index}`
+      : `${space.name} · Terminal ${tab.index}`;
     return { tab, space, agent, at, title, status: (priority[agent?.status] ?? 0) > (priority[tab.status] ?? 0) ? agent.status : tab.status };
   }));
 }
 
-function midnight(now, daysAgo = 0) {
+function midnight(now) {
   const date = new Date(now);
   date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() - daysAgo);
   return date.getTime();
 }
 
 export function groupedSessions(rows, {
-  now, pinned = new Set(), muted = new Set(), selected = new Set(),
-  machine, query = "", recentOnly = true,
+  now, selected = new Set(),
+  machine, localMachineLabel = "This computer", query = "",
 }) {
-  const groups = Object.fromEntries(["Needs you", "Working", "Pinned", "Today", "Yesterday", "Older", "Settled"].map(k => [k, []]));
+  const groups = { "Needs you": [], Working: [], Today: [], Older: [] };
   const today = midnight(now);
-  const yesterday = midnight(now, 1);
-  const cutoff = midnight(now, 2);
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   for (const row of rows) {
-    const { tab, space, agent, status, title, at } = row;
+    const { space, agent, status, title, at } = row;
     if (machine !== undefined && space.machine !== machine) continue;
     if (selected.size && !selected.has(space.id)) continue;
-    const label = [title, space.name, space.machine ?? "This computer", agent?.program?.name].filter(Boolean).join(" ").toLowerCase();
+    const label = [title, space.name, space.machine ?? localMachineLabel, agent?.program?.name].filter(Boolean).join(" ").toLowerCase();
     if (!terms.every(word => label.includes(word))) continue;
-    const group = tab.settled ? "Settled"
-      : !muted.has(tab.id) && status === "blocked" ? "Needs you"
-      : !muted.has(tab.id) && status === "working" ? "Working"
-      : pinned.has(tab.id) ? "Pinned"
-      : recentOnly && !terms.length && at < cutoff ? null
-      : at >= today ? "Today" : at >= yesterday ? "Yesterday" : "Older";
-    if (group) groups[group].push(row);
+    const group = status === "blocked" ? "Needs you"
+      : status === "working" ? "Working"
+      : at >= today ? "Today" : "Older";
+    groups[group].push(row);
   }
   for (const group of Object.values(groups)) group.sort((a, b) => b.at - a.at || a.tab.id.localeCompare(b.tab.id));
   return groups;

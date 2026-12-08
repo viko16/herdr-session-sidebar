@@ -4,13 +4,12 @@ A session-first sidebar for [Herdr App](https://github.com/herdrdev/herdr-app).
 Filter live tabs across spaces while keeping the built-in terminal, tabs bar,
 Files, Changes, keyboard shortcuts, and layout switcher.
 
-- Filter by machine and one or more spaces. Search by session title, space,
-  machine, or agent name.
-- See **Needs you**, **Working**, and **Pinned** above the recent list. It shows
-  today and the preceding two calendar days by default. Search and **Any date**
-  can find older open tabs.
-- Hover a row to pin it, quiet its urgency in this sidebar, or use Herdr's
-  native Settle action. Expand **Settled** to put a tab back into view.
+- Filter by machine and one or more spaces. Click the magnifier or use
+  **Find a session in the sidebar** in the command palette to search by
+  title, space, machine, or agent name.
+- See **Needs you** and **Working** first. Other open tabs go under **Today** or
+  **Older** using local time. Empty groups are hidden.
+- Click a row to switch to its tab. Close a tab in Herdr to remove it from the list.
 - Project chips show changed paths and commits ahead or behind the local
   upstream ref. The sidebar never fetches. It probes local spaces by default;
   selecting a remote machine also queries Git on that machine.
@@ -38,7 +37,7 @@ npm run install:layout -- --remove
 
 This is a view over open Herdr tabs, not a chat-history importer. Recent activity
 reflects Herdr's reported state changes, not the last message in a transcript.
-The mod stores tab IDs, observed timestamps and pin/quiet choices in Herdr's
+The mod stores tab IDs and observed timestamps in Herdr's
 local mod storage. It does not read agent histories or upload data.
 
 ## Development

@@ -1,1 +1,6 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "palette": [
+    { "title": "Find a session in the sidebar", "command": "session-sidebar.find" }
+  ]
+}

@@ -1,40 +1,64 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, groupedSessions, parseGitStatus, probeAll } from "../mod/model.js";
+import { sessions, groupedSessions, machineFilters, parseGitStatus, probeAll } from "../mod/model.js";
 
 const now = new Date(2026, 11, 8, 16).getTime();
 const ts = (day, hour = 9) => new Date(2026, 11, day, hour).getTime();
 const tab = (id, at, extras = {}) => ({ id, name: id, named: true, changed_at: at, ...extras });
 const groups = (rows, opts = {}) => groupedSessions(rows, { now, ...opts });
 const list = (result, group) => result[group].map(row => row.tab.id);
+
+test("machine filters recover when a selected remote and its spaces disappear", () => {
+  const known = [{ name: "lab", layout: "connecting" }];
+  assert.deepEqual([...machineFilters([], known, "lab").available], [[null, "ready"], ["lab", "connecting"]]);
+  assert.equal(machineFilters([], known, "lab").selected, "lab");
+  assert.equal(machineFilters([{ machine: "lab" }], [], "lab").selected, "lab");
+  assert.equal(machineFilters([], [], "lab").selected, undefined);
+  assert.equal(machineFilters([], [], null).selected, null);
+});
 const base = [
   { id: "a", name: "Web", machine: null, tabs: [
-    tab("today", ts(8)), tab("yesterday", ts(7)), tab("d3", ts(6)), tab("old", ts(5)),
+    tab("today", ts(8)), tab("midnight", ts(8, 0)), tab("yesterday", ts(8, 0) - 1),
+    tab("d3", ts(6)), tab("old", ts(5)), tab("much-older", new Date(2026, 9, 3).getTime()),
     tab("active", ts(5), { status: "working" }), tab("needs", ts(5), { status: "blocked" }),
-    tab("put-away", ts(5), { settled: true }), tab("favorite", ts(5)),
+    tab("inactive", ts(8, 10), { settled: true }),
   ] },
   { id: "lab/a", name: "Lab", machine: "lab", tabs: [tab("lab/a/t1", ts(8, 15))] },
 ];
 
-test("urgent and settled groups take priority over the three-day view filter", () => {
+test("live agent groups take priority over dates; open tabs follow normal grouping", () => {
   const rows = sessions(base, [], new Map(), now);
-  const result = groups(rows, { pinned: new Set(["favorite", "active"]) });
+  const result = groups(rows);
+  assert.deepEqual(Object.keys(result), ["Needs you", "Working", "Today", "Older"]);
   assert.deepEqual(list(result, "Needs you"), ["needs"]);
   assert.deepEqual(list(result, "Working"), ["active"]);
-  assert.deepEqual(list(result, "Pinned"), ["favorite"]);
-  assert.deepEqual(list(result, "Today"), ["lab/a/t1", "today"]);
-  assert.deepEqual(list(result, "Yesterday"), ["yesterday"]);
-  assert.deepEqual(list(result, "Older"), ["d3"]);
-  assert.deepEqual(list(result, "Settled"), ["put-away"]);
-  assert.deepEqual(list(groups(rows, { recentOnly: false }), "Older"), ["d3", "favorite", "old"]);
+  assert.deepEqual(list(result, "Today"), ["lab/a/t1", "inactive", "today", "midnight"]);
+  assert.deepEqual(list(result, "Older"), ["yesterday", "d3", "old", "much-older"]);
 });
 
-test("project and machine filters intersect; search can find hidden old sessions", () => {
+test("a closed tab does not appear even with a remembered timestamp and a matching search", () => {
+  const closed = tab("closed", ts(8));
+  const remembered = new Map([[closed.id, closed.changed_at]]);
+  const space = { id: "a", machine: null, tabs: [closed] };
+  assert.deepEqual(list(groups(sessions([space], [], remembered, now)), "Today"), ["closed"]);
+  space.tabs = [];
+  assert.deepEqual(list(groups(sessions([space], [], remembered, now), { query: "closed" }), "Today"), []);
+});
+
+test("project and machine filters intersect; search includes older sessions", () => {
   const rows = sessions(base, [], new Map(), now);
   assert.deepEqual(list(groups(rows, { selected: new Set(["a"]), machine: "lab" }), "Today"), []);
-  assert.deepEqual(list(groups(rows, { query: "web old", machine: null }), "Older"), ["old"]);
-  assert.deepEqual(list(groups(rows, { selected: new Set(["a", "lab/a"]) }), "Today"), ["lab/a/t1", "today"]);
-  assert.deepEqual(list(groups(rows, { muted: new Set(["active"]) }), "Working"), []);
+  assert.deepEqual(list(groups(rows, { query: "web old", machine: null }), "Older"), ["old", "much-older"]);
+  assert.deepEqual(list(groups(rows, { selected: new Set(["a", "lab/a"]) }), "Today"), ["lab/a/t1", "inactive", "today", "midnight"]);
+});
+
+test("search matches the visible title of an unnamed terminal and the local machine label", () => {
+  const rows = sessions([{ id: "a", name: "Web", machine: null,
+    tabs: [tab("shell", ts(8), { named: false, index: 2 })] }], [], new Map(), now);
+  assert.equal(rows[0].title, "Web · Terminal 2");
+  assert.deepEqual(list(groups(rows, { query: "terminal 2" }), "Today"), ["shell"]);
+  assert.deepEqual(list(groups(rows, { query: "this mac", localMachineLabel: "This Mac" }), "Today"), ["shell"]);
+  assert.deepEqual(list(groups(rows, { query: "this computer" }), "Today"), ["shell"]);
 });
 
 test("native observation, restart fallback and representative agent preserve session identity", () => {
@@ -80,5 +104,5 @@ test("after restart, an old remembered idle tab does not jump into Today", () =>
   const restored = [{ id: "a", name: "Web", machine: null, tabs: [tab("idle", null, { status: "idle" })] }];
   const rows = sessions(restored, [], new Map([["idle", ts(5)]]), now);
   assert.deepEqual(list(groups(rows), "Today"), []);
-  assert.deepEqual(list(groups(rows, {recentOnly:false}), "Older"), ["idle"]);
+  assert.deepEqual(list(groups(rows), "Older"), ["idle"]);
 });
