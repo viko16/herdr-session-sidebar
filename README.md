@@ -35,9 +35,9 @@ in the active layout, choose it in Settings → Look or run:
 herdr-app do app.theme --name sidebar-charcoal
 ```
 
-Reinstalling preserves any same-named theme you installed yourself and any edits
-to the installed palette. Uninstalling leaves `sidebar-charcoal` in place so
-other layouts can keep using it.
+Reinstalling preserves same-named files or links you installed yourself, as well
+as local edits to the installed palette. Uninstalling leaves `sidebar-charcoal`
+in place so other layouts can keep using it.
 
 Switch back and remove the layout and mod with:
 

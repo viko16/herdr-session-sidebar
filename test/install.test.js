@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,6 +65,49 @@ test("reinstall and removal preserve pre-existing and user-edited themes", t => 
     install("--remove");
     assert.equal(readFileSync(theme, "utf8"), local);
   }
+});
+
+for (const [kind, target] of [["dangling", "missing.json"], ["self-referencing", "sidebar-charcoal.json"]]) {
+  test(`installation skips a ${kind} theme link without following it`, t => {
+    const dir = fixture(t);
+    for (const path of ["layouts", "mods", "themes"]) mkdirSync(join(dir, path));
+    writeFileSync(join(dir, "layouts/main.json"), original);
+    const theme = join(dir, "themes/sidebar-charcoal.json");
+    symlinkSync(target, theme);
+    execFileSync(process.execPath, [script], { env: { ...process.env, HERDR_APP_HOME: dir } });
+    assert.equal(readlinkSync(theme), target);
+    assert.equal(existsSync(join(dir, "mods/session-sidebar/.session-sidebar-theme")), false);
+    assert.equal(existsSync(join(dir, "layouts/session-sidebar.json")), true);
+  });
+}
+
+test("theme updates require an unchanged regular file from a previous install", t => {
+  const dir = fixture(t);
+  for (const path of ["layouts", "mods", "themes"]) mkdirSync(join(dir, path));
+  writeFileSync(join(dir, "layouts/main.json"), original);
+  const theme = join(dir, "themes/sidebar-charcoal.json");
+  const receipt = join(dir, "mods/session-sidebar/.session-sidebar-theme");
+  const old = JSON.stringify({ background: "#181818" });
+  const bundled = readFileSync(new URL("../themes/sidebar-charcoal.json", import.meta.url), "utf8");
+  const install = () => execFileSync(process.execPath, [script], { env: { ...process.env, HERDR_APP_HOME: dir } });
+  install();
+  writeFileSync(receipt, old);
+  writeFileSync(theme, old);
+  install();
+  assert.equal(readFileSync(theme, "utf8"), bundled);
+  assert.equal(readFileSync(receipt, "utf8"), bundled);
+  writeFileSync(receipt, old);
+  const edited = JSON.stringify({ background: "#202028" });
+  writeFileSync(theme, edited);
+  install();
+  assert.equal(readFileSync(theme, "utf8"), edited);
+  assert.equal(readFileSync(receipt, "utf8"), old);
+  rmSync(theme);
+  writeFileSync(join(dir, "themes/linked.json"), old);
+  symlinkSync("linked.json", theme);
+  install();
+  assert.equal(readlinkSync(theme), "linked.json");
+  assert.equal(readFileSync(theme, "utf8"), old);
 });
 
 test("installer refuses to replace another mod with the same folder name", t => {

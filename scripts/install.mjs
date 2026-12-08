@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,14 +47,19 @@ async function installedMod() {
 async function installTheme() {
   const palette = await readFile(new URL(`../themes/${themeFile}`, import.meta.url), "utf8");
   const previous = await read(themeReceipt);
-  const current = await read(themePath);
-  if (current === null) {
-    await mkdir(themeDir, { recursive: true });
+  await mkdir(themeDir, { recursive: true });
+  try {
     await writeFile(themePath, palette, { flag: "wx" });
-  } else if (previous !== null && current === previous && current !== palette) {
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    if (previous === null || previous === palette) return;
+    try {
+      if (!(await lstat(themePath)).isFile() || await read(themePath) !== previous) return;
+    } catch (error) {
+      if (["ENOENT", "EACCES", "EPERM"].includes(error.code)) return;
+      throw error;
+    }
     await atomic(themePath, palette);
-  } else {
-    return;
   }
   await atomic(themeReceipt, palette);
 }
