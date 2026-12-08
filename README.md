@@ -28,6 +28,10 @@ The installer creates a separate **Session Sidebar** layout from your installed
 `main.json`. It does not switch layouts or change your normal settings. Pass
 `HERDR_APP_HOME` to target a different Herdr profile.
 
+The layout keeps **Pane gaps** and **Sidebar button**. Reinstalling removes the
+unused native-list options (**Space marks** and **Helpers**) from this layout
+without resetting its other options.
+
 The same command installs **sidebar-charcoal**, an optional dark theme. To use it
 in the active layout, choose it in Settings → Look or run:
 

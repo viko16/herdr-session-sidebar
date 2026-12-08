@@ -1,5 +1,16 @@
 export const name = "session-sidebar";
 
+const unusedOptions = ["space_marks", "helpers"];
+
+export function pruneUnusedSidebarOptions(layout) {
+  if (!layout.options) return layout;
+  const inherited = unusedOptions.filter(id => Object.hasOwn(layout.options, id) && !layout.options[id]?.set);
+  if (!inherited.length) return layout;
+  const options = { ...layout.options };
+  for (const id of inherited) delete options[id];
+  return { ...layout, options };
+}
+
 export function adaptLayout(original) {
   const result = JSON.parse(JSON.stringify(original));
   const sidebar = result.children?.find(child => child.id === "sidebar");
@@ -15,5 +26,5 @@ export function adaptLayout(original) {
     size: { weight: 1 },
     content: { mod: name },
   };
-  return result;
+  return pruneUnusedSidebarOptions(result);
 }

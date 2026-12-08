@@ -1,8 +1,8 @@
-import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { adaptLayout, name } from "./layout.mjs";
+import { adaptLayout, name, pruneUnusedSidebarOptions } from "./layout.mjs";
 
 const home = resolve(process.env.HERDR_APP_HOME ?? join(homedir(), ".config", "herdr-app"));
 const layout = join(home, "layouts", `${name}.json`);
@@ -21,18 +21,22 @@ async function read(path) {
   catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
-async function owned(path) {
-  const raw = await read(path);
-  if (raw === null) return false;
-  if (path === layout && JSON.parse(raw).children?.some(node => node.id === "sidebar" &&
-    node.children?.some(child => child.id === "sidebar-lists" && child.content?.mod === name))) return true;
-  throw new Error(`An unrelated layout already exists: ${path}`);
+async function installedLayout() {
+  const raw = await read(layout);
+  if (raw === null) return null;
+  const current = JSON.parse(raw);
+  if (current.children?.some(node => node.id === "sidebar" &&
+    node.children?.some(child => child.id === "sidebar-lists" && child.content?.mod === name))) return current;
+  throw new Error(`An unrelated layout already exists: ${layout}`);
 }
 
-async function atomic(path, source) {
+async function atomic(path, source, mode) {
   const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, source, { flag: "wx" });
-  try { await rename(tmp, path); } finally { await rm(tmp, { force: true }); }
+  await writeFile(tmp, source, { flag: "wx", mode: mode === undefined ? undefined : 0o600 });
+  try {
+    if (mode !== undefined) await chmod(tmp, mode);
+    await rename(tmp, path);
+  } finally { await rm(tmp, { force: true }); }
 }
 
 async function installedMod() {
@@ -67,7 +71,7 @@ async function installTheme() {
 async function main() {
   const remove = options.length === 1 && options[0] === "--remove";
   if (options.length && !remove) throw new Error("Usage: node scripts/install.mjs [--remove]");
-  const hasLayout = await owned(layout);
+  const current = await installedLayout();
   const hasMod = await installedMod();
   if (remove) {
     for (const file of hasMod ? ["main.js", "model.js", "mod.json"] : []) {
@@ -82,20 +86,32 @@ async function main() {
         await rmdir(mod);
       }
     }
-    if (hasLayout) await rm(layout);
+    if (current) await rm(layout);
     console.log("Session Sidebar removed. Themes, other layouts, and app settings were left alone.");
     return;
   }
-  const input = await read(join(home, "layouts", "main.json"));
-  if (!input) throw new Error("Open Herdr once to seed its built-in layout, then try again.");
-  const data = JSON.stringify(adaptLayout(JSON.parse(input)), null, 2) + "\n";
+  let next;
+  if (current) {
+    next = pruneUnusedSidebarOptions(current);
+  } else {
+    const stock = await read(join(home, "layouts", "main.json"));
+    if (!stock) throw new Error("Open Herdr once to seed its built-in layout, then try again.");
+    next = adaptLayout(JSON.parse(stock));
+  }
+  const updateLayout = next !== current;
+  let layoutMode;
+  if (updateLayout) {
+    const entry = await lstat(layout).catch(error => { if (error.code === "ENOENT") return null; throw error; });
+    if (entry && (!entry.isFile() || entry.nlink > 1)) throw new Error(`Not replacing a linked or non-regular layout: ${layout}`);
+    if (entry) layoutMode = entry.mode & 0o777;
+  }
   const files = await Promise.all(["model.js", "main.js", "mod.json"].map(async file => [file, await readFile(join(source, file))]));
   if (!hasMod) {
     await mkdir(mod);
     await writeFile(join(mod, ".session-sidebar-owned"), marker, { flag: "wx" });
   }
   for (const [file, contents] of files) await atomic(join(mod, file), contents);
-  if (!hasLayout) await atomic(layout, data);
+  if (updateLayout) await atomic(layout, JSON.stringify(next, null, 2) + "\n", layoutMode);
   await installTheme();
   console.log('Installed Session Sidebar. To try it: herdr-app do layout.switch \'{"name":"session-sidebar"}\'');
 }

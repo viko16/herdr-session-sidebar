@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, readlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,14 @@ import { parseGitStatus } from "../mod/model.js";
 import { adaptLayout } from "../scripts/layout.mjs";
 
 const script = fileURLToPath(new URL("../scripts/install.mjs", import.meta.url));
-const original = JSON.stringify({ name: "Main", children: [{ id: "sidebar", children: [{ id: "sidebar-lists" }] }, { id: "work" }] });
+const original = JSON.stringify({
+  name: "Main",
+  options: {
+    pane_gaps: { default: "off" }, sidebar_button: { default: "rail" },
+    space_marks: { default: "color" }, helpers: { default: "show" },
+  },
+  children: [{ id: "sidebar", children: [{ id: "sidebar-lists" }] }, { id: "work" }],
+});
 const fixture = t => {
   const dir = mkdtempSync(join(tmpdir(), "session-sidebar-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -31,6 +38,7 @@ test("install and removal preserve the stock layout, and reinstall keeps local l
   assert.equal(readFileSync(stock, "utf8"), original);
   assert.equal(JSON.parse(readFileSync(layout)).children[0].children[0].content.mod, "session-sidebar");
   const changed = JSON.parse(readFileSync(layout));
+  assert.deepEqual(changed.options, { pane_gaps: { default: "off" }, sidebar_button: { default: "rail" } });
   changed.children[0].size = {px: 300};
   writeFileSync(layout, JSON.stringify(changed));
   assert.equal(install().status, 0);
@@ -44,6 +52,56 @@ test("install and removal preserve the stock layout, and reinstall keeps local l
   assert.equal(existsSync(extension), true);
   assert.equal(readFileSync(stock, "utf8"), original);
 });
+
+test("reinstall removes only unused options from an existing sidebar layout", t => {
+  const dir = fixture(t);
+  for (const path of ["layouts", "mods"]) mkdirSync(join(dir, path));
+  const stock = join(dir, "layouts/main.json");
+  const layout = join(dir, "layouts/session-sidebar.json");
+  writeFileSync(stock, original);
+  const existing = adaptLayout(JSON.parse(original));
+  existing.children[0].size = { px: 303 };
+  existing.theme = { dark: "sidebar-charcoal", light: "paper" };
+  existing.options.pane_gaps.default = "8";
+  existing.options.sidebar_button.default = "hide";
+  existing.options.custom = { default: "user-setting" };
+  existing.options.helpers = { default: "folded", set: { folded: { work: { shown: false } } } };
+  writeFileSync(layout, JSON.stringify({ ...existing, options: {
+    ...existing.options, space_marks: { default: "letter" },
+  } }));
+  chmodSync(layout, 0o664);
+  const install = () => execFileSync(process.execPath, [script], { env: { ...process.env, HERDR_APP_HOME: dir } });
+  install();
+  assert.deepEqual(JSON.parse(readFileSync(layout)), existing);
+  if (process.platform !== "win32") assert.equal(statSync(layout).mode & 0o777, 0o664);
+  assert.equal(readFileSync(stock, "utf8"), original);
+  const formatted = JSON.stringify(existing);
+  writeFileSync(layout, formatted);
+  install();
+  assert.equal(readFileSync(layout, "utf8"), formatted);
+});
+
+for (const [kind, createLink] of [["symbolic", symlinkSync], ["hard", linkSync]]) {
+  test(`option cleanup refuses to replace a user-managed ${kind} layout link`, t => {
+    const dir = fixture(t);
+    for (const path of ["layouts", "mods"]) mkdirSync(join(dir, path));
+    writeFileSync(join(dir, "layouts/main.json"), original);
+    const target = join(dir, "custom.json");
+    const existing = adaptLayout(JSON.parse(original));
+    existing.options.helpers = { default: "folded" };
+    const unchanged = JSON.stringify(existing);
+    writeFileSync(target, unchanged);
+    const layout = join(dir, "layouts/session-sidebar.json");
+    createLink(target, layout);
+    const run = spawnSync(process.execPath, [script], { env: { ...process.env, HERDR_APP_HOME: dir }, encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /Not replacing a linked or non-regular layout/);
+    if (kind === "symbolic") assert.equal(readlinkSync(layout), target);
+    else assert.equal(statSync(layout).ino, statSync(target).ino);
+    assert.equal(readFileSync(target, "utf8"), unchanged);
+    assert.equal(existsSync(join(dir, "mods/session-sidebar")), false);
+  });
+}
 
 test("reinstall and removal preserve pre-existing and user-edited themes", t => {
   for (const preExisting of [true, false]) {
