@@ -1,0 +1,9 @@
+{
+  "name": "herdr-session-sidebar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "install:layout": "node scripts/install.mjs"
+  }
+}
