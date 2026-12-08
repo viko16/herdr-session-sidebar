@@ -1,4 +1,4 @@
-import { View, div, svg, image } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { agents, checking, exec, layout, machines, run, spaces, theme, window } from "herdr";
 import { gitKey, groupedSessions, parseGitStatus, probeAll, sessions } from "./model.js";
@@ -201,8 +201,11 @@ export default class SessionSidebar extends View {
     const picked = tab.active && space.active;
     const hovered = this.hovered === tab.id;
     const program = agent?.program;
-    const avatar = program?.icon
-      ? program.tint ? svg(program.icon).size(15).text_color(t.muted).flex_none() : image(program.icon).size(15).flex_none()
+    const avatar = program?.icon && program.tint
+      ? svg(program.icon).size(16).text_color(t.muted).flex_none()
+      : program?.name ? h_flex().size(16).flex_none().items_center().justify_center().rounded(4)
+        .bg(t.hover).text_color(t.foreground).text_size(9).font_semibold()
+        .child(Array.from(program.name)[0].toUpperCase())
       : glyph("terminal", 14).text_color(t.dim);
     const mark = statusMark(status, t);
     return h_flex().id(`session-${tab.id}`).flex_none().h(narrow ? 28 : 34).px(narrow ? 3 : 7).gap(7)
